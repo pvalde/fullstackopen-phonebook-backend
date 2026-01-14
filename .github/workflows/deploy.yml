@@ -1,0 +1,69 @@
+name: Deploy Back-end
+
+on:
+  workflow_call:
+    inputs:
+      runner_label:
+        required: true
+        type: string
+        description: "Runner's tag"
+      app_name:
+        required: true
+        type: string
+    secrets:
+      PERMANENT_DIR:
+        required: true
+      PORT:
+        required: true
+      MONGODB_URI:
+        required: true
+
+jobs:
+  deploy:
+    if: ${{ vars.INTERNAL_REPO == 'true' }}
+    runs-on: ${{ inputs.runner_label }}
+    env:
+      APP_NAME: ${{ inputs.app_name }}
+
+    steps:
+      - name: Checkout code
+        uses: actions/checkout@v4
+        # The code is checked out into the runner's temporary workspace
+
+      - name: Install dependencies and Build
+        run: |
+          npm install
+          npm run build || echo "no build step"
+
+      # Sync files to a permanent location (for persistence between system reboots)
+      - name: Sync files to permanent deployment directory
+        env:
+          PERM_DIR: ${{ secrets.PERMANENT_DIR }}
+        run: |
+          # Create directory if it doesn't exist
+          mkdir -p "$PERM_DIR"
+
+          # Copy everything from the temporary workspace ($PWD) to the permanent path
+          rsync -av --delete $PWD/ "$PERM_DIR"/
+
+      # Restart Node app using PM2 from the permanent directory
+      - name: Restart Node app using PM2
+        env:
+          APP_NAME: ${{ inputs.app_name }}
+          PERM_DIR: ${{ secrets.PERMANENT_DIR }}
+          MONGODB_URI: ${{ secrets.MONGODB_URI }}
+          PORT: ${{ secrets.PORT }}
+        run: |
+          # Navigate to the permanent path before running pm2
+          cd "$PERM_DIR"
+
+          # PM2 commands:
+          # Use 'pm2 describe' to check if the app already exists in PM2's list
+          if pm2 describe "$APP_NAME" > /dev/null; then
+              echo "App exists in PM2 list, reloading/restarting."
+              pm2 reload "$APP_NAME" --update-env # Reloads with zero-downtime
+          else
+              echo "First run: Starting app for the first time."
+              pm2 start index.js --name "$APP_NAME" --env MONGODB_URI="$MONGODB_URI" --env PORT="$PORT"
+          fi
+          pm2 save

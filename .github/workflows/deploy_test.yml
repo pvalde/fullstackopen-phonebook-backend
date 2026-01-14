@@ -1,0 +1,15 @@
+name: Test Deploy workflow
+
+on:
+  push:
+    branches:
+      - deploy-test
+
+jobs:
+  call-deploy-process:
+    name: Call the deployment process
+    uses: ./.github/workflows/deploy.yml
+    with:
+      runner_label: ${{ vars.TEST_RUNNER_LABEL }}
+      app_name: phonebook_api_deployment_test
+    secrets: inherit

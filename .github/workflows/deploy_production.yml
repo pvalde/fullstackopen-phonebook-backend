@@ -1,0 +1,15 @@
+name: Deploy To Production
+
+on:
+  push:
+    branches:
+      - main
+
+jobs:
+  call-deploy-process:
+    name: Call the deployment process
+    uses: ./.github/workflows/deploy.yml
+    with:
+      runner_label: ${{ vars.PROD_RUNNER_LABEL }}
+      app_name: phonebook_api
+    secrets: inherit
